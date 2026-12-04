@@ -1,0 +1,2 @@
+[console_scripts]
+ghosthand = ghosthand.cli:main

@@ -56,6 +56,107 @@ class SliderSolver:
     def __init__(self, driver: GhostDriver) -> None:
         self.d = driver
 
+    # ---------------- AI 视觉求解（缺口百分比 → 视口坐标） ----------------
+
+    def find_container(self) -> Optional[dict]:
+        """找滑块轨道/背景框（比柄宽得多、含滑块柄的那一层）。"""
+        js = """
+        () => {
+          const hints = ['slide', 'slider', 'drag', 'track', 'bg', 'img', 'verify', 'captcha', 'puzzle'];
+          const els = [...document.querySelectorAll('div, img, canvas')]
+            .filter(e => {
+              const r = e.getBoundingClientRect();
+              if (r.width < 150 || r.width > 900) return false;
+              if (r.height < 40 || r.height > 300) return false;
+              const cls = ((e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className) || '');
+              const s = (cls + ' ' + (e.id || '')).toLowerCase();
+              return hints.some(h => s.includes(h));
+            });
+          if (!els.length) return null;
+          els.sort((a, b) => (b.getBoundingClientRect().width * b.getBoundingClientRect().height)
+                           - (a.getBoundingClientRect().width * a.getBoundingClientRect().height));
+          const r = els[0].getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }
+        """
+        try:
+            return self.d.page.evaluate(js)
+        except Exception:
+            return None
+
+    def solve_ai(
+        self,
+        screenshot_dir: Optional[str] = None,
+        max_rounds: int = 3,
+        gap_x: Optional[float] = None,
+        hold_seconds: float = 1.6,
+        drag_speed: float = 1.6,
+    ) -> dict:
+        """AI 驱动滑块求解：每轮 截图 → VLM 定位缺口 → 拟人拖动 → 失败检测 → 重试。
+
+        返回 dict: {ok, rounds, detail, attempt_details: [...], last_shot}
+        - gap_x 非 None 时跳过 VLM 直接用它（人工看截图量出的视口 x）。
+        - 每轮的截图保留在 screenshot_dir，供事后分析。
+        - 成功判据：拖动后页面不再出现失败提示（失败提示命中 → 重试）。
+        """
+        import time as _time
+        from pathlib import Path
+
+        from . import vision
+
+        handle = self.find_handle()
+        if handle is None:
+            return {"ok": False, "rounds": 0, "detail": "未找到滑块柄（页面可能没有滑块或已变化）"}
+        container = self.find_container()
+        if container is None:
+            return {"ok": False, "rounds": 0, "detail": "未找到滑块背景框，无法换算缺口坐标"}
+
+        shot_dir = Path(screenshot_dir or getattr(self.d, "state_dir", None) or ".")
+        shot_dir.mkdir(parents=True, exist_ok=True)
+
+        details = []
+        last_shot = ""
+        for rnd in range(1, max_rounds + 1):
+            shot = shot_dir / ("slider_r%02d.png" % rnd)
+            try:
+                self.d.screenshot(str(shot))
+            except Exception as e:
+                return {"ok": False, "rounds": rnd - 1, "detail": "截图失败: %s" % e,
+                        "attempt_details": details, "last_shot": last_shot}
+            last_shot = str(shot)
+
+            if gap_x is None:
+                try:
+                    pct = vision.locate_gap(str(shot))
+                except vision.VisionError as e:
+                    return {"ok": False, "rounds": rnd - 1, "detail": "VLM 失败: %s" % e,
+                            "attempt_details": details, "last_shot": last_shot}
+                if pct is None:
+                    details.append({"round": rnd, "pct": None, "result": "vlm_no_number"})
+                    return {"ok": False, "rounds": rnd, "detail": "VLM 未给出缺口位置",
+                            "attempt_details": details, "last_shot": last_shot}
+                # 缺口百分比 → 视口 x
+                target = container["x"] + container["width"] * pct / 100.0
+                src = "vlm"
+            else:
+                target = float(gap_x)
+                src = "manual"
+
+            details.append({"round": rnd, "src": src,
+                            "pct": (pct if gap_x is None else None),
+                            "target_x": round(target, 1)})
+            self.d.hold_drag(handle.cx, handle.cy, target, handle.cy,
+                             hold_seconds=hold_seconds, drag_speed=drag_speed)
+            _time.sleep(1.8)  # 等结果渲染
+            if not self.failed():
+                return {"ok": True, "rounds": rnd, "detail": "第 %d 轮通过" % rnd,
+                        "attempt_details": details, "last_shot": last_shot}
+            details[-1]["result"] = "failed"
+            _time.sleep(1.0 + rnd)  # 失败冷却，越久越长（避开"机器秒刷"特征）
+
+        return {"ok": False, "rounds": max_rounds, "detail": "%d 轮均未通过，交人工" % max_rounds,
+                "attempt_details": details, "last_shot": last_shot}
+
     # ---------------- 检测 ----------------
 
     def find_handle(self) -> Optional[Handle]:

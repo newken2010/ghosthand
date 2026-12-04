@@ -36,8 +36,11 @@ Brave / Arc and other Chromium browsers.
 | Shared browser (attach) | `GhostDriver().attach(new_tab=True)` | Serial agent tasks; the browser must be started with `--remote-debugging-port=9222` first |
 | Isolated instance (launch) | `GhostDriver().launch(user_data_dir)` | Concurrent agents, one instance per agent, physically isolated |
 
-**Note**: do not let multiple agents attach to the same 9222 port at once
-(CDP clients fight over focus).
+**Note**: do not let multiple agents attach directly to the same 9222 port at once
+(CDP clients fight over focus). For concurrent agents, run one WS gateway and use
+separate `GH_SESSION_ID`s (page/session isolation is on the gateway side; global
+mouse/keyboard focus still belongs to one browser, so do not drive the same page
+simultaneously).
 
 ## D. Self-test (mandatory after install on a new machine)
 
@@ -45,7 +48,7 @@ Brave / Arc and other Chromium browsers.
 python -m ghosthand selftest
 ```
 
-10/10 = human trajectory / long-press / trusted / stealth all ready.
+11/11 = human trajectory / long-press / trusted / Unicode input / stealth all ready.
 
 ## E. Minimal checklist for another computer
 

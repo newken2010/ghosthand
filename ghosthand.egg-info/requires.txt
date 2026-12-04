@@ -1,0 +1,11 @@
+playwright>=1.40
+
+[agent]
+browser-use>=0.12
+
+[all]
+websockets>=11
+browser-use>=0.12
+
+[server]
+websockets>=11

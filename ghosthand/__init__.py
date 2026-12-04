@@ -16,7 +16,7 @@ from .driver import GhostDriver
 from .slider import SliderSolver, Handle
 from .queue import TaskQueue, Task
 
-__version__ = "0.1.0"
+__version__ = "0.5.0"
 __all__ = [
     "GhostDriver",
     "SliderSolver",

@@ -78,20 +78,8 @@ STEALTH_JS = r"""
         : origQuery(p);
   } catch (e) {}
 
-  // 6) WebGL vendor/renderer：统一成常见真实显卡串（按需改）
-  try {
-    const patchGL = (proto) => {
-      const orig = proto.getParameter;
-      proto.getParameter = function (p) {
-        const UNMASKED_VENDOR = 0x1F00, UNMASKED_RENDERER = 0x1F01;
-        if (p === UNMASKED_VENDOR) return 'Google Inc. (Intel)';
-        if (p === UNMASKED_RENDERER) return 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0)';
-        return orig.call(this, p);
-      };
-    };
-    if (window.WebGLRenderingContext) patchGL(window.WebGLRenderingContext.prototype);
-    if (window.WebGL2RenderingContext) patchGL(window.WebGL2RenderingContext.prototype);
-  } catch (e) {}
+  // 6) WebGL vendor/renderer：不再伪造。attach 模式用的是真实浏览器/真实显卡，
+  //    统一替换成 Intel 串反而制造"UA/GPU/性能"矛盾指纹（更容易被识别）。
 
   // 7) hairline：自动化下 scrollbar 缺失导致 innerWH==outerWH
   if (window.outerWidth === window.innerWidth && window.outerHeight === window.innerHeight) {

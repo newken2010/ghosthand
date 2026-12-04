@@ -54,20 +54,8 @@
         : origQuery(p);
   } catch (e) {}
 
-  // 6) WebGL vendor/renderer
-  try {
-    const patchGL = (proto) => {
-      const orig = proto.getParameter;
-      proto.getParameter = function (p) {
-        const UNMASKED_VENDOR = 0x1F00, UNMASKED_RENDERER = 0x1F01;
-        if (p === UNMASKED_VENDOR) return 'Google Inc. (Intel)';
-        if (p === UNMASKED_RENDERER) return 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0)';
-        return orig.call(this, p);
-      };
-    };
-    if (window.WebGLRenderingContext) patchGL(window.WebGLRenderingContext.prototype);
-    if (window.WebGL2RenderingContext) patchGL(window.WebGL2RenderingContext.prototype);
-  } catch (e) {}
+  // 6) WebGL vendor/renderer：不再伪造。硬替换成固定显卡串会制造矛盾指纹，
+  //    保留浏览器真实返回值。
 
   // 7) hairline
   if (window.outerWidth === window.innerWidth && window.outerHeight === window.innerHeight) {

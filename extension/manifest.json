@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GhostHand - 拟人浏览器自动化",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "description": "不规则节奏 / 长按拖动 / 反检测的拟人浏览器自动化。AI 网关客户端 + 纯插件 trusted 输入模式。",
   "permissions": [
     "debugger",

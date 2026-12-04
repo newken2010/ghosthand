@@ -16,16 +16,54 @@ Built for three core pain points:
 # 1. Start Edge/Chrome with a debug port (reuses your real logged-in profile)
 msedge --remote-debugging-port=9222
 
-# 2. Self-test (local test page; really verifies long-press / trusted / irregularity, 10 checks)
+# 2. Self-test (local test page; verifies long-press / trusted / irregularity / Unicode typing, 11 checks)
 python -m ghosthand selftest
 
-# 3. Demos
+# 3. Agent command line (v5, 2026-12-01): one command = one thing, JSON in/out
+ghosthand open https://example.com      # create/reuse a session + navigate + @eN snapshot
+ghosthand snapshot                      # fresh @eN snapshot (main doc + iframe) with selectors
+ghosthand click '@e3'                   # human click (PowerShell: quote @eN)
+ghosthand fill '@e1' --value "你好"      # focus + human typing; Chinese goes through insertText
+ghosthand drag '@e2' --dx 134          # long-press segmented drag (sliders; --to @e5 works too)
+ghosthand eval "window.x()"             # run page JS to read state (feedback loop)
+ghosthand shot --path s.png             # screenshot evidence
+ghosthand wait --text "result ready"    # wait for element/text/url; no more blind load wait
+ghosthand logs --clear                  # console/pageerror/requestfailed/dialog records
+ghosthand upload file.png --selector "input[type=file]"  # protocol-level upload
+ghosthand download --url https://... --path out.bin      # protocol-level download
+ghosthand dialog --action accept                          # auto-handle alert/confirm/prompt
+ghosthand scroll --delta 600                              # human scroll, or scroll to element
+ghosthand launch <user-data-dir>                          # start a standalone browser in gateway
+ghosthand read / sessions / close / doctor
+```
+Notes:
+- Gateway mode (recommended): run `ghosthand serve` once; refs carry selectors and `frame_path`, and are
+  re-resolved before execution. Side-effect commands are never replayed when the result
+  is unknown. If the gateway is down, the CLI falls back to one-shot attach.
+- Navigation defaults to `commit`: heavy JS pages no longer wait for `load`; use `wait` for content.
+- Multi-agent isolation in the same directory: use a different `GH_SESSION_ID` so each
+  gets its own state/ref files.
+
+# 3.5 Publish plugin (WeChat / Xiaohongshu / Juejin)
+Some platforms (e.g. WeChat) require real trusted clicks on cover/publish buttons.
+In-page JS `dispatchEvent` has `isTrusted=false` and fails. GhostHand drives the CDP
+Input domain, which is browser-protocol trusted input.
+
+```bash
+ghosthand recipe recipes/weixin-mp-article.json --profile "C:\path\to\msedge-profile" --screenshot weixin.png
+```
+
+- Dry-run by default: fills fields/upload files/takes screenshots, but does **not** click final publish.
+- `{{title}}`/`{{desc}}`/`{{tags}}` can be filled from a review pack (`title.txt`, `desc.txt`, `tags.txt`).
+- Real publishing requires both `--execute --yes-real-publish`.
+- Platform selectors are centralized in the recipe JSON (`fields`/`clicks`/`file_uploads`).
+
+# 4. Demos
 python examples/01_slider_hold_drag.py     # long-press drag a slider
 python examples/02_irregular_rhythm.py     # irregular interval sequence + --live
 python examples/03_batch_browse.py --n 6 --pace human   # rate-limited batch browsing
 python examples/04_ai_dispatch.py          # AI dispatch over WS, full chain
 python examples/05_browser_use_agent.py    # browser-use humanization middleware
-```
 
 Install: `pip install -e .` (Python 3.10+, playwright). See [INSTALL.md](INSTALL.md) for the per-machine checklist (Python package + MV3 extension).
 
@@ -96,9 +134,9 @@ unpacked → select `ghosthand/extension`.
 ## Anti-bot boundaries (honest statement)
 
 **What it does**: wipes automation self-reporting signals (webdriver, empty
-plugins, missing chrome object), aligns fingerprints (UA/language/timezone/
-WebGL vendor), humanizes behavior (trajectory/rhythm/scrolling/typing),
-rate-limits batches and supports resumption.
+plugins, missing chrome object), aligns fingerprints (UA/language/timezone — it
+no longer spoofs the WebGL GPU string), humanizes behavior
+(trajectory/rhythm/scrolling/typing), rate-limits batches and supports resumption.
 
 **What it does NOT do**:
 - Does not crack captcha *recognition* (that's for captcha-solving services /
@@ -112,17 +150,23 @@ rate-limits batches and supports resumption.
 
 ## Verified (local Edge 157 + CDP 9222)
 
-`python -m ghosthand selftest` 10/10 passed:
+`python -m ghosthand selftest` 11/11 passed:
 
 - trusted events with `isTrusted=true`
 - long-press recorded 2877ms (target ≥1200ms)
 - drag endpoint error 1px
 - 82 move samples, path length 342px > straight-line 303px (no teleport)
-- human-like typing into fields, 15 distinct inter-key intervals
+- Chinese typing into fields (`"中文 test"`, through insertText)
+- human-like ASCII typing into fields, 26 distinct inter-key intervals
 - `navigator.webdriver` wiped
 - 8 real clicks with total intervals `[1.21, 7.88, 8.13, 3.28, 5.5, 6.36, 3.8]s`
   (7 intervals, 5 distinct values)
 - AI dispatch over WS full chain (attach→goto→screenshot→hold_drag→read) passed
+
+v0.4.0 additionally verified locally: Chinese input produced `"中文 test"`,
+the local slider page returned `passed=true`, two `GH_SESSION_ID`s ran
+open/read simultaneously without interfering, and `close` emptied the gateway
+session list.
 
 ## Known limitations & adaptation
 
@@ -144,6 +188,11 @@ points and hold step size from the "target human duration" —
 in the background. The driver automatically restores minimized windows and
 enables `Emulation.setFocusEmulationEnabled`, but do not manually minimize an
 Edge window while automation is running on it.
+
+**A CDP instance can wedge**: after a long run or when another debug client has
+grabbed it, `connect_over_cdp` may hang at "ws connected". That is a browser-side
+state issue — restart the Edge instance started with `--remote-debugging-port=9222`.
+No code change is needed.
 
 ## Relationship to existing tools
 
@@ -170,7 +219,7 @@ ghosthand/          # Python package
   selftest.py       # local self-test
 extension/          # MV3 browser extension
 examples/           # 5 demos
-tests/              # unit tests (9)
+tests/              # unit tests (14: humanization 11 + gateway isolation/refs/Unicode 3)
 ```
 
 中文说明见 [README_zh.md](README_zh.md)。
@@ -178,5 +227,3 @@ tests/              # unit tests (9)
 ## License
 
 MIT, see [LICENSE](LICENSE).
-
-https://gpuvram.cloud

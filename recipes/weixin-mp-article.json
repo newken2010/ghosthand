@@ -1,0 +1,34 @@
+{
+  "platform": "weixin-mp",
+  "url": "https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit_v2&action=edit&type=77&lang=zh_CN",
+  "pack_dir": "",
+  "profile_dir": "",
+  "browser_channel": "msedge",
+  "headless": false,
+  "settle_ms": 4000,
+  "logged_in_marker": [".weui-desktop-layout", "#app", "img[class*=avatar]"],
+  "file_uploads": [
+    {
+      "name": "cover",
+      "input_selectors": ["input[type=file][accept*=image]", "input[type=file]"],
+      "trigger_selectors": ["button:has-text('封面')", "[class*=cover] button", "[class*=cover-upload]"],
+      "path": ""
+    }
+  ],
+  "fields": [
+    {"name": "title", "selectors": ["#title", "input[placeholder*='标题']", "div[contenteditable=true][data-placeholder*='标题']"], "value": "{{title}}", "instant": true},
+    {"name": "author", "selectors": ["#author", "input[placeholder*='作者']"], "value": "VRAM Lab", "instant": true},
+    {"name": "content", "selectors": ["div[contenteditable=true][class*=editor]", ".edui-body", "div[role=textbox]"], "value": "{{desc}}", "instant": true},
+    {"name": "tags", "selectors": ["input[placeholder*='标签']", "input[placeholder*='话题']"], "value": "{{tags}}", "instant": true}
+  ],
+  "clicks": [
+    {"name": "publish", "selectors": ["button:has-text('发表')", "button:has-text('保存并发布')", "button:has-text('发布')"], "publish": true}
+  ],
+  "checks": [
+    {"name": "url", "expression": "location.href"},
+    {"name": "title_len", "expression": "document.body.innerText.length"}
+  ],
+  "screenshot": "weixin-mp-dryrun.png",
+  "selector_notes": "公众号编辑器会改版；dry-run 截图后如果哪一步失败，只改对应 selectors 数组。真发布必须 --execute --yes-real-publish。",
+  "not_published_without_review": true
+}

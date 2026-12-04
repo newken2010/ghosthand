@@ -59,14 +59,24 @@ class PointerEvent:
 
 @dataclass(frozen=True)
 class KeyEvent:
-    """一个按键事件。kind: "down" | "up"。"""
+    """一个按键事件。kind: "down" | "up"。
+
+    text 非空表示这一击走"文本输入"通道（CDP ``Input.insertText`` /
+    Playwright ``keyboard.insert_text``），用于没有可映射按键名的 Unicode
+    字符（中文、emoji、全角标点）。key 仍保留原字符，便于日志与测试。
+    文本事件的 down/up 都带 text；驱动器只在 down 时插入，up 不重复。
+    """
 
     kind: str
     key: str
     t: float
+    text: Optional[str] = None
 
     def as_dict(self) -> dict:
-        return {"kind": self.kind, "key": self.key, "t": round(self.t, 4)}
+        out = {"kind": self.kind, "key": self.key, "t": round(self.t, 4)}
+        if self.text is not None:
+            out["text"] = self.text
+        return out
 
 
 @dataclass(frozen=True)
@@ -277,6 +287,7 @@ def plan_hold_drag(
     approach: bool = True,
     n_points: Optional[int] = None,
     hold_step: float = 0.11,
+    duration_scale: float = 1.0,
 ) -> List[PointerEvent]:
     """长按拖动计划：移动到起点 → 按住 hold_seconds → 分段拖到终点 → 松开。
 
@@ -318,9 +329,12 @@ def plan_hold_drag(
         events.append(PointerEvent("move", cx, cy, t))
 
     # ---- 拖动阶段：分段、变速、段间停顿 ----
+    # duration_scale：整体时长倍率。>1 = 拖得更慢（滑块行为分析常拒"操作过快"）。
     dist = math.hypot(x1 - x0, y1 - y0)
     n_seg = max(3, min(6, int(dist / 90) + 3))
-    seg_events = plan_pointer_move(x0, y0, x1, y1, rng=rng, base_duration=0.25 + 0.0009 * dist, n_points=n_points)
+    seg_events = plan_pointer_move(x0, y0, x1, y1, rng=rng,
+                                   base_duration=(0.25 + 0.0009 * dist) * max(duration_scale, 1.0),
+                                   n_points=n_points)
     # 把连续轨迹按时间切成 n_seg 段，段间插停顿
     total_t = seg_events[-1].t
     bounds = [total_t * k / n_seg for k in range(n_seg + 1)]
@@ -344,6 +358,22 @@ def plan_hold_drag(
 # ---------------------------------------------------------------------------
 
 
+def _key_target(ch: str) -> Optional[str]:
+    """把字符映射成 CDP 按键名；返回 None 表示必须走文本插入通道。
+
+    ASCII 可打印字符（含空格）用 ``Keyboard.down/up``；换行/制表符有专门键名；
+    中文、emoji、全角标点没有可靠的通用键名，统一走 ``Input.insertText``。
+    """
+
+    if ch == "\n" or ch == "\r":
+        return "Enter"
+    if ch == "\t":
+        return "Tab"
+    if ch.isascii() and ch.isprintable():
+        return ch
+    return None
+
+
 def plan_typing(
     text: str,
     rng: Optional[random.Random] = None,
@@ -355,6 +385,8 @@ def plan_typing(
     - 每字符间隔 ~ 三角分布（40~130ms * pace），词内稍快、词间稍慢
     - typo_prob 概率敲错邻键 → 停顿 200~500ms → Backspace 改正
       （真人的"发现打错了"特征；机器人从不出错反而可疑）
+    - Unicode 字符：不逐键 ``Keyboard.down``（会报 Unknown key），改用文本插入
+      事件，仍保持逐字符节奏；typo 只对 ASCII 字母生效（邻键表就是 QWERTY）。
     """
     rng = rng or random.Random()
     events: List[KeyEvent] = []
@@ -371,22 +403,30 @@ def plan_typing(
         # 保证上一键已抬起（物理约束：不能按下一键时上一键还按着）
         if events:
             t = max(t, events[-1].t + 0.012)
-        events.append(KeyEvent("down", ch, t))
-        events.append(KeyEvent("up", ch, t + rng.uniform(0.03, 0.11)))
-
-        if ch.isalpha() and rng.random() < typo_prob:
+        key_name = _key_target(ch)
+        is_text = key_name is None
+        wrong = None
+        # 邻键表只覆盖 ASCII 字母；中文/符号不模拟"敲错"
+        if not is_text and ch.isalpha() and ch.isascii() and rng.random() < typo_prob:
             neigh = _NEIGHBORS.get(ch.lower(), "")
             if neigh:
                 wrong = rng.choice(neigh)
-                t = max(t + rng.uniform(0.2, 0.5), events[-1].t + 0.012)  # 发现打错的停顿
-                events.append(KeyEvent("down", wrong, t))
-                events.append(KeyEvent("up", wrong, t + 0.06))
-                t = max(t + rng.uniform(0.25, 0.6), events[-1].t + 0.012)  # 反应时间
-                events.append(KeyEvent("down", "Backspace", t))
-                events.append(KeyEvent("up", "Backspace", t + 0.07))
-                t = max(t + rng.uniform(0.15, 0.4), events[-1].t + 0.012)
-                events.append(KeyEvent("down", ch, t))
-                events.append(KeyEvent("up", ch, t + 0.08))
+
+        if wrong:
+            # 先敲错键，再退格删除，最后敲正确键；不能先敲正确键又补敲一次。
+            events.append(KeyEvent("down", wrong, t))
+            events.append(KeyEvent("up", wrong, t + 0.06))
+            t = max(t + rng.uniform(0.2, 0.5), events[-1].t + 0.012)  # 发现打错的停顿
+            events.append(KeyEvent("down", "Backspace", t))
+            events.append(KeyEvent("up", "Backspace", t + 0.07))
+            t = max(t + rng.uniform(0.15, 0.4), events[-1].t + 0.012)
+
+        events.append(KeyEvent("down", ch, t, text=ch if is_text else None))
+        if is_text:
+            # 文本插入是一次性 trusted 输入事件；配对 up 仅用于计划结构完整，不再执行
+            events.append(KeyEvent("up", ch, t + 0.02, text=ch))
+        else:
+            events.append(KeyEvent("up", ch, t + rng.uniform(0.03, 0.11)))
     return events
 
 

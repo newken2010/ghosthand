@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: ghosthand
+Version: 0.1.0
+Summary: Human-like browser automation: irregular rhythm / long-press drag / anti-detection / AI gateway
+License-Expression: MIT
+Requires-Python: >=3.10
+License-File: LICENSE
+Requires-Dist: playwright>=1.40
+Provides-Extra: server
+Requires-Dist: websockets>=11; extra == "server"
+Provides-Extra: agent
+Requires-Dist: browser-use>=0.12; extra == "agent"
+Provides-Extra: all
+Requires-Dist: websockets>=11; extra == "all"
+Requires-Dist: browser-use>=0.12; extra == "all"
+Dynamic: license-file

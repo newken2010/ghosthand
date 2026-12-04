@@ -21,6 +21,35 @@ from ghosthand.human import (
 )
 
 
+def test_typing_unicode_uses_text_events_not_unknown_keys():
+    """中文/emoji 没有可靠键名，必须走 insertText 通道，不能 Keyboard.down("小")。"""
+    text = "中文 abc"
+    events = plan_typing(text, rng=random.Random(20261130), typo_prob=0.0)
+    text_hits = [e for e in events if e.kind == "down" and e.text]
+    assert [e.text for e in text_hits] == ["中", "文"]
+    # 文本插入 down 有 text，对应 up 也带 text 表示“不要再执行一次插入”
+    for down in text_hits:
+        ups = [e for e in events if e.kind == "up" and e.key == down.key and e.t >= down.t]
+        assert ups and all(e.text == down.text for e in ups)
+
+
+def test_typing_typo_correction_does_not_duplicate_characters():
+    """每次故意敲错都应由 Backspace 删除错键，正确字符最终只出现一次。"""
+    text = "GhostHand 2026"
+    events = plan_typing(text, rng=random.Random(2026), typo_prob=1.0)
+    typed = []
+    for event in events:
+        if event.kind != "down":
+            continue
+        if event.key == "Backspace":
+            assert typed
+            typed.pop()
+        else:
+            typed.append(event.key)
+    assert "".join(typed) == text
+    assert any(e.key == "Backspace" for e in events if e.kind == "down")
+
+
 def test_rhythm_irregular():
     """不规则间隔：模式循环 + 抖动 + 偶发长停，不是固定值。"""
     r = HumanRhythm(seed=42)

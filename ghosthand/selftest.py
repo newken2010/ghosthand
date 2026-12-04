@@ -126,9 +126,13 @@ def run_selftest(verbose: bool = True) -> bool:
     else:
         check("长按生效(≥1.2s)", False, "未录到 drag 事件")
 
-    # ---- 5) 拟人打字 ----
+    # ---- 5) 拟人打字（先中文 insertText，再 ASCII 逐键） ----
     pg.locator("#inp").click()
     time.sleep(0.2)
+    d.human_type("中文 test", clear=True)
+    time.sleep(0.3)
+    val = pg.locator("#inp").input_value()
+    check("中文打字进输入框", val == "中文 test", f"value={val!r}")
     d.human_type("GhostHand 2026", clear=True)
     time.sleep(0.3)
     gh = pg.evaluate("() => window.__gh")

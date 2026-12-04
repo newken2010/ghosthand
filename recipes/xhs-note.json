@@ -1,0 +1,33 @@
+{
+  "platform": "xhs",
+  "url": "https://creator.xiaohongshu.com/publish/publish?source=official",
+  "pack_dir": "",
+  "profile_dir": "",
+  "browser_channel": "msedge",
+  "headless": false,
+  "settle_ms": 5000,
+  "logged_in_marker": ["[class*=creator]", "img[class*=avatar]", "[class*=user-info]"],
+  "file_uploads": [
+    {
+      "name": "images",
+      "input_selectors": ["input[type=file][accept*=image]", "input[type=file]"],
+      "trigger_selectors": ["[class*=upload]", "button:has-text('上传')"],
+      "path": ""
+    }
+  ],
+  "fields": [
+    {"name": "title", "selectors": ["div[contenteditable=true][placeholder*='标题']", "input[placeholder*='标题']"], "value": "{{title}}", "instant": true},
+    {"name": "desc", "selectors": ["div[contenteditable=true][placeholder*='正文']", "div[contenteditable=true][data-placeholder*='说点什么']"], "value": "{{desc}}", "instant": true},
+    {"name": "tags", "selectors": ["input[placeholder*='话题']", "input[placeholder*='标签']"], "value": "{{tags}}", "instant": true}
+  ],
+  "clicks": [
+    {"name": "publish", "selectors": ["button:has-text('发布')", "button:has-text('发表')"], "publish": true}
+  ],
+  "checks": [
+    {"name": "url", "expression": "location.href"},
+    {"name": "title_len", "expression": "document.body.innerText.length"}
+  ],
+  "screenshot": "xhs-dryrun.png",
+  "selector_notes": "小红书创作台选择器会改版；先用 dry-run + --screenshot 校准。真发布必须 --execute --yes-real-publish。",
+  "not_published_without_review": true
+}
